@@ -3,6 +3,7 @@
 import argparse
 import json
 import logging
+import logging.handlers
 import os
 import signal
 import sys
@@ -11,6 +12,8 @@ import urllib.request
 from . import AD, PORT, __version__
 from .ayarlar import Ayarlar, yapilandirma_dizini
 from .tarama import TaramaHatasi, TaramaYoneticisi
+
+GUNLUK_BOYUTU = 1024 * 1024      # gunluk.txt en fazla 1 MB; 2 eski kopya tutulur
 
 
 def calisiyor_mu(port=PORT):
@@ -29,7 +32,10 @@ def _gunluk_kur(ayrintili):
     os.makedirs(yapilandirma_dizini(), exist_ok=True)
     isleyiciler = [logging.StreamHandler()]
     try:
-        isleyiciler.append(logging.FileHandler(os.path.join(yapilandirma_dizini(), "gunluk.txt"), encoding="utf-8"))
+        # her istek bir satır yazar; aylarca açık kalan oturumda dosya büyümesin
+        isleyiciler.append(logging.handlers.RotatingFileHandler(
+            os.path.join(yapilandirma_dizini(), "gunluk.txt"), maxBytes=GUNLUK_BOYUTU, backupCount=2,
+            encoding="utf-8"))
     except OSError:
         pass
     logging.basicConfig(level=logging.DEBUG if ayrintili else logging.INFO, handlers=isleyiciler,
