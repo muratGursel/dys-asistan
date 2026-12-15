@@ -1,5 +1,22 @@
 # Değişiklikler
 
+## Yayınlanmamış
+
+- Tarayıcının seçenekleri bir kez okunamazsa (cihaz meşgul, zaman aşımı) bu
+  durum artık saklanmaz; sonraki taramada yeniden okunur. Önceden Canon
+  DR-C225 gibi cihazlarda sayfa boyu ayarlanmıyor ve tarama, program yeniden
+  başlatılana kadar "rounded value of br-y" hatasıyla başarısız oluyordu.
+- Oturum açılışında ağ henüz hazır değilken bulunan boş tarayıcı listesi 2
+  dakika yerine 10 saniye tutulur; DYS listede olmayan bir tarayıcı isterse
+  liste yeniden aranır.
+- Besleyiciden toplu taramada süre sınırı 3 dakikadan 15 dakikaya çıktı;
+  uzun destelerde tarama yarıda kesilmez.
+- Tarama hata verirse taranmış sayfalar geçici klasörde bırakılmaz.
+- `gunluk.txt` en fazla 1 MB olur, 2 eski kopya tutulur.
+- `install.sh` GitHub API'sini kullanmaz; kurumda çok sayıda bilgisayar aynı
+  IP'den kurulum yaptığında API sınırına takılmaz. Sertifika ve bağlantı
+  hatalarında anlaşılır ileti verir.
+
 ## 0.1.1 — 2026-10-19
 
 Canon DR-C225 gibi besleyicili tarayıcılarda tarama.
