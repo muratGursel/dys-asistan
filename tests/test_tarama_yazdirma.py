@@ -351,6 +351,34 @@ def test_hatada_gecici_dizin_silinir(tmp_path, monkeypatch):
     assert os.listdir(gecici) == []
 
 
+def test_pdf_sayfa_sayfa_yazilir(tmp_path):
+    from PIL import PdfParser
+    sayfalar = []
+    for i, kip in enumerate(("L", "RGB", "1", "RGBA", "P")):
+        y = str(tmp_path / ("s%d.png" % i))
+        Image.new(kip, (1654, 2339)).save(y)
+        sayfalar.append(y)
+    cikti = str(tmp_path / "belge.pdf")
+    pdf.sayfalardan_pdf(sayfalar, cikti, dpi=200)
+    okunan = PdfParser.PdfParser(cikti)
+    try:
+        assert len(okunan.pages) == 5
+    finally:
+        okunan.close()
+    assert os.listdir(tmp_path).count("belge.pdf.yapiliyor") == 0
+
+
+def test_pdf_hatasinda_yarim_dosya_kalmaz(tmp_path):
+    iyi = str(tmp_path / "s1.png")
+    Image.new("L", (100, 100)).save(iyi)
+    bozuk = str(tmp_path / "s2.png")
+    open(bozuk, "wb").write(b"png degil")
+    cikti = str(tmp_path / "belge.pdf")
+    with pytest.raises(Exception):
+        pdf.sayfalardan_pdf([iyi, bozuk], cikti)
+    assert not os.path.exists(cikti) and not os.path.exists(cikti + ".yapiliyor")
+
+
 def test_code128_sonu():
     m = code128.encode("2026-123456")
     assert m[-7:] == [2, 3, 3, 1, 1, 1, 2]     # dur karakteri
