@@ -43,7 +43,7 @@ kurumun kök sertifikasını alıp sisteme ekleyin:
   sudo cp kurum-kok.crt /usr/local/share/ca-certificates/
   sudo update-ca-certificates
 Sertifikayı kimin verdiğini görmek için:
-  echo | openssl s_client -connect api.github.com:443 -servername api.github.com 2>/dev/null | openssl x509 -noout -issuer
+  echo | openssl s_client -connect github.com:443 -servername github.com 2>/dev/null | openssl x509 -noout -issuer
 Sistem saati yanlışsa da bu hata görülür: date
 EOF
             ;;
@@ -58,15 +58,21 @@ EOF
     exit 1
 }
 
+# Son sürüm, releases/latest yönlendirmesinden okunur. GitHub API'si kullanılmaz:
+# kimliksiz API saatte 60 istekle sınırlıdır ve kurumda bütün bilgisayarlar
+# aynı IP adresinden çıktığı için toplu kurulumda sınır çabuk dolar.
 echo "Son sürüm aranıyor..."
 KOD=0
-YANIT=$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest") || KOD=$?
+SON=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest") || KOD=$?
 [ $KOD -eq 0 ] || curl_hatasi $KOD
-URL=$(printf '%s\n' "$YANIT" | sed -n 's/.*"browser_download_url": *"\([^"]*_all\.deb\)".*/\1/p' | head -n 1)
-if [ -z "$URL" ]; then
-    echo "İndirilecek paket bulunamadı: https://github.com/$REPO/releases" >&2
-    exit 1
-fi
+ETIKET=${SON##*/tag/}
+case "$ETIKET" in
+    v[0-9]*) ;;
+    *)
+        echo "İndirilecek paket bulunamadı: https://github.com/$REPO/releases" >&2
+        exit 1 ;;
+esac
+URL="https://github.com/$REPO/releases/download/$ETIKET/dys-asistan_${ETIKET#v}_all.deb"
 
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT

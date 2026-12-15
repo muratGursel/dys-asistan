@@ -62,7 +62,7 @@ için çalışır, uçbirimdeki `curl` ise tanımaz.
 - Kalıcı çözüm: bilgi işlemden kurumun kök sertifikasını alıp sisteme ekleyin:
   `sudo cp kurum-kok.crt /usr/local/share/ca-certificates/ && sudo update-ca-certificates`.
 - Sertifikayı kimin verdiğini görmek için:
-  `echo | openssl s_client -connect api.github.com:443 -servername api.github.com 2>/dev/null | openssl x509 -noout -issuer`.
+  `echo | openssl s_client -connect github.com:443 -servername github.com 2>/dev/null | openssl x509 -noout -issuer`.
   GitHub'ın sağlayıcısı yerine bir güvenlik duvarı ya da kurum adı
   görünüyorsa sebep SSL denetimidir.
 - Sistem saati yanlışsa da aynı hata görülür; `date` ile denetleyin.
