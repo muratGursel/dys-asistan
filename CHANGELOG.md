@@ -1,5 +1,15 @@
 # Değişiklikler
 
+## Yayınlanmamış
+
+- Taranan sayfalar PDF'e tek tek yazılır; bellekte aynı anda yalnızca bir
+  sayfa durur. 200 dpi renkli 100 sayfalık bir belge önceden ~1,5 GB bellek
+  tutuyordu. PDF görünümü ve dosya boyutu değişmedi.
+- Taranan belge yalnızca https ile ve `AllowedApiHosts` ayarındaki alan
+  adlarına (öntanımlı `*.saglik.gov.tr`) yüklenir; yazdırılacak belgenin
+  indirilmesinde de aynı denetim yapılır. İndirmede dosya kimliği adrese
+  kaçırılarak eklenir.
+
 ## 0.1.2 — 2026-12-15
 
 Tarama ve kurulumda sahadan gelen sorunlara düzeltmeler.
