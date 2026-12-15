@@ -5,7 +5,7 @@ import pytest
 
 from PIL import Image
 
-from dysasistan import code128, pdf, yazdirma
+from dysasistan import code128, pdf, tarama, yazdirma
 from dysasistan.ayarlar import Ayarlar
 from dysasistan.tarama import TaramaHatasi, TaramaYoneticisi, liste_ayristir, yetenek_ayristir
 
@@ -263,6 +263,92 @@ def test_besleyicide_ikinci_deste(tmp_path, monkeypatch):
     sayfalar = TaramaYoneticisi(ayarlar, calistir=s).tara("genesys:libusb:001:004", devam_sor=devam)
     assert [os.path.basename(p) for p in sayfalar] == ["sayfa001.png", "sayfa002.png", "sayfa003.png"]
     assert "--batch-start=3" in s.taramalar()[1]
+
+
+def test_yetenek_okunamazsa_saklanmaz(tmp_path, monkeypatch):
+    # cihaz bir kez meşgulse sonraki taramada sayfa boyu seçenekleri yine gönderilmeli
+    monkeypatch.setattr("shutil.which", lambda ad: "/usr/bin/" + ad)
+    s = SahteScanimage(CANON_DR_A, kagit=1)
+    asil = s.__call__
+    mesgul = [True]
+
+    def calistir(komut, **kw):
+        if "-A" in komut and mesgul[0]:
+            return Sonuc(1, hata="scanimage: open of device failed: Device busy")
+        return asil(komut, **kw)
+
+    y = TaramaYoneticisi(Ayarlar(str(tmp_path / "a.json")), calistir=calistir)
+    y.tara("genesys:libusb:001:004")
+    assert "--page-height" not in s.taramalar()[0]
+    mesgul[0] = False
+    s.kagit = 1
+    y.tara("genesys:libusb:001:004")
+    assert "--page-height" in s.taramalar()[1]
+
+
+def test_bos_liste_kisa_sure_saklanir_ve_ad_bulunamazsa_yenilenir(tmp_path, monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda ad: "/usr/bin/" + ad)
+    s = SahteScanimage()
+    asil = s.__call__
+    ag_hazir = [False]
+
+    def calistir(komut, **kw):
+        if "-f" in komut and not ag_hazir[0]:
+            return Sonuc(cikti="")
+        return asil(komut, **kw)
+
+    y = TaramaYoneticisi(Ayarlar(str(tmp_path / "a.json")), calistir=calistir)
+    assert y.tarayicilar() == []                     # oturum açılışında ağ henüz yok
+    ag_hazir[0] = True
+    assert y.tara("Canon LiDE 220")                  # 2 dakika beklemeden bulunur
+
+    # dolu liste önbellekte kalır, ama listede olmayan ad istenirse yeniden aranır
+    once = len([k for k in s.komutlar if "-f" in k])
+    y.tarayicilar()
+    assert len([k for k in s.komutlar if "-f" in k]) == once
+    with pytest.raises(TaramaHatasi, match="bulunamadı"):
+        y.tara("Olmayan Tarayıcı")
+    assert len([k for k in s.komutlar if "-f" in k]) == once + 1
+
+
+def test_besleyici_toplu_taramada_uzun_sure_tanir(tmp_path, monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda ad: "/usr/bin/" + ad)
+    s = SahteScanimage(CANON_DR_A, kagit=2)
+    sureler = []
+
+    def calistir(komut, **kw):
+        if "-f" not in komut and "-A" not in komut:
+            sureler.append(kw["timeout"])
+        return s(komut, **kw)
+
+    TaramaYoneticisi(Ayarlar(str(tmp_path / "a.json")), calistir=calistir).tara("genesys:libusb:001:004")
+    assert sureler == [tarama.TOPLU_ZAMAN_ASIMI] and tarama.TOPLU_ZAMAN_ASIMI > tarama.TARAMA_ZAMAN_ASIMI
+
+
+def test_hatada_gecici_dizin_silinir(tmp_path, monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda ad: "/usr/bin/" + ad)
+    gecici = tmp_path / "tmp"
+    gecici.mkdir()
+    monkeypatch.setattr("tempfile.tempdir", str(gecici))
+    s = SahteScanimage()
+    asil = s.__call__
+    sayac = [0]
+
+    def calistir(komut, **kw):
+        if "-o" in komut:
+            sayac[0] += 1
+            if sayac[0] == 2:                        # ikinci sayfada kağıt sıkışır
+                return Sonuc(1, hata="scanimage: sane_start: Document feeder jammed")
+        return asil(komut, **kw)
+
+    y = TaramaYoneticisi(Ayarlar(str(tmp_path / "a.json")), calistir=calistir)
+    with pytest.raises(TaramaHatasi, match="Kağıt sıkıştı"):
+        y.tara("Canon LiDE 220", devam_sor=lambda n: True)
+    assert os.listdir(gecici) == []                  # ilk sayfa /tmp'de kalmadı
+    with pytest.raises(TaramaHatasi, match="Besleyicide kağıt yok"):
+        TaramaYoneticisi(Ayarlar(str(tmp_path / "b.json")),
+                         calistir=SahteScanimage(CANON_DR_A)).tara("genesys:libusb:001:004")
+    assert os.listdir(gecici) == []
 
 
 def test_code128_sonu():

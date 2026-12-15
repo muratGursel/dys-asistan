@@ -18,7 +18,9 @@ import time
 
 LISTE_ZAMAN_ASIMI = 60       # ağ taraması uzun sürebilir
 TARAMA_ZAMAN_ASIMI = 180
+TOPLU_ZAMAN_ASIMI = 900      # besleyiciden uzun bir deste tek komutla taranır
 ONBELLEK_SURESI = 120
+BOS_ONBELLEK_SURESI = 10     # ağ henüz hazır değilken boş liste uzun süre tutulmasın
 SAYFA_BOYUTLARI = {"A4": (210, 297), "A5": (148, 210)}     # mm; "" = cihazın tüm alanı
 
 
@@ -196,8 +198,9 @@ class TaramaYoneticisi:
     # ------------------------------------------------------------ liste
     def tarayicilar(self, yenile=False):
         with self._liste_kilidi:
+            sure = ONBELLEK_SURESI if self._onbellek else BOS_ONBELLEK_SURESI
             if (not yenile and self._onbellek is not None
-                    and time.monotonic() - self._onbellek_zamani < ONBELLEK_SURESI):
+                    and time.monotonic() - self._onbellek_zamani < sure):
                 return list(self._onbellek)
             if not shutil.which("scanimage"):
                 raise TaramaHatasi("SANE (scanimage) kurulu değil: sudo apt install sane-utils")
@@ -222,9 +225,11 @@ class TaramaYoneticisi:
 
     def bul(self, ad):
         """DYS'nin gönderdiği adı SANE cihazına çevirir. Ad bir SANE kimliği de olabilir."""
-        tarayicilar = self.tarayicilar()
         if not ad:
             ad = self.ayarlar.oku("DefaultScannerDevice")
+        tarayicilar = self.tarayicilar()
+        if ad and not any(t.ad == ad or t.cihaz == ad for t in tarayicilar):
+            tarayicilar = self.tarayicilar(yenile=True)    # önbellekteki liste eskimiş olabilir
         for t in tarayicilar:
             if ad and (t.ad == ad or t.cihaz == ad):
                 return t
@@ -236,16 +241,19 @@ class TaramaYoneticisi:
 
     # ------------------------------------------------------------ yetenekler
     def yetenekler(self, t):
-        """Cihazın seçeneklerini (scanimage -A) bir kez okur; okunamazsa boş Yetenek."""
-        if t.cihaz not in self._yetenekler:
-            try:
-                sonuc = self._calistir(["scanimage", "-d", t.cihaz, "-A"], capture_output=True, text=True,
-                                       timeout=LISTE_ZAMAN_ASIMI)
-                y = yetenek_ayristir(sonuc.stdout if sonuc.returncode == 0 else "")
-            except (OSError, subprocess.TimeoutExpired):
-                y = Yetenek()
-            self._yetenekler[t.cihaz] = y
-        return self._yetenekler[t.cihaz]
+        """Cihazın seçeneklerini (scanimage -A) okur; okunamazsa boş Yetenek. Yalnızca
+        başarılı okuma saklanır: cihaz bir kez meşgulse sonraki taramada yeniden okunur."""
+        if t.cihaz in self._yetenekler:
+            return self._yetenekler[t.cihaz]
+        try:
+            sonuc = self._calistir(["scanimage", "-d", t.cihaz, "-A"], capture_output=True, text=True,
+                                   timeout=LISTE_ZAMAN_ASIMI)
+        except (OSError, subprocess.TimeoutExpired):
+            return Yetenek()
+        if sonuc.returncode != 0:
+            return Yetenek()
+        y = self._yetenekler[t.cihaz] = yetenek_ayristir(sonuc.stdout)
+        return y
 
     def besleyici_mi(self, t):
         """Ayarlanan kaynak ya da (ayar boşsa) cihazın varsayılan kaynağı besleyici mi?"""
@@ -307,7 +315,7 @@ class TaramaYoneticisi:
             en_az, renkli = denemeler.pop(0)
             try:
                 sonuc = self._calistir(self._komut(t, cikti, toplu, en_az, renkli), capture_output=True,
-                                       text=True, timeout=TARAMA_ZAMAN_ASIMI)
+                                       text=True, timeout=TOPLU_ZAMAN_ASIMI if toplu else TARAMA_ZAMAN_ASIMI)
             except subprocess.TimeoutExpired:
                 raise TaramaHatasi("Tarayıcı zaman aşımına uğradı.")
             stderr = sonuc.stderr or ""
@@ -329,36 +337,48 @@ class TaramaYoneticisi:
 
     def tara(self, ad, devam_sor=None):
         """Sayfaları tarar ve görüntü dosyalarının listesini döndürür (geçici dizinde).
-        devam_sor(sayfa_sayisi) -> bool: başka sayfa taransın mı?"""
+        devam_sor(sayfa_sayisi) -> bool: başka sayfa taransın mı?
+        Hata olursa ya da sayfa yoksa geçici dizin silinir (yarım evrak /tmp'de kalmasın)."""
         if not self._kilit.acquire(blocking=False):
             raise TaramaHatasi("Tarayıcı şu anda başka bir tarama için kullanılıyor.")
+        gecici = None
         try:
             t = self.bul(ad)
             gecici = tempfile.mkdtemp(prefix="dys-tarama-")
-            besleyici = self.besleyici_mi(t)
-            sayfalar = []
-            while True:
-                once = set(sayfalar)
-                if besleyici:
-                    renkli = self._tek_tarama(t, os.path.join(gecici, "sayfa%03d.png"), toplu=len(sayfalar) + 1)
-                    sayfalar = sorted(os.path.join(gecici, f) for f in os.listdir(gecici)
-                                      if f.endswith(".png") and os.path.getsize(os.path.join(gecici, f)) > 0)
-                    if not sayfalar:
-                        raise TaramaHatasi("Besleyicide kağıt yok. Belgeyi tarayıcıya yerleştirip yeniden deneyin.")
-                else:
-                    yol = os.path.join(gecici, "sayfa%03d.png" % (len(sayfalar) + 1))
-                    renkli = self._tek_tarama(t, yol)
-                    if os.path.exists(yol) and os.path.getsize(yol) > 0:
-                        sayfalar.append(yol)
-                if renkli:
-                    for yol in sayfalar:
-                        if yol not in once:
-                            kipe_cevir(yol, self.ayarlar.oku("Mode"))
-                if not self.ayarlar.oku("ScanMorePagesDialog") or devam_sor is None:
-                    break
-                if not devam_sor(len(sayfalar)):
-                    break
-            self.ayarlar.yaz("DefaultScannerDevice", t.ad)
+            sayfalar = self._sayfalari_tara(t, gecici, devam_sor)
+            if not sayfalar:
+                shutil.rmtree(gecici, ignore_errors=True)
             return sayfalar
+        except BaseException:
+            if gecici:
+                shutil.rmtree(gecici, ignore_errors=True)
+            raise
         finally:
             self._kilit.release()
+
+    def _sayfalari_tara(self, t, gecici, devam_sor):
+        besleyici = self.besleyici_mi(t)
+        sayfalar = []
+        while True:
+            once = set(sayfalar)
+            if besleyici:
+                renkli = self._tek_tarama(t, os.path.join(gecici, "sayfa%03d.png"), toplu=len(sayfalar) + 1)
+                sayfalar = sorted(os.path.join(gecici, f) for f in os.listdir(gecici)
+                                  if f.endswith(".png") and os.path.getsize(os.path.join(gecici, f)) > 0)
+                if not sayfalar:
+                    raise TaramaHatasi("Besleyicide kağıt yok. Belgeyi tarayıcıya yerleştirip yeniden deneyin.")
+            else:
+                yol = os.path.join(gecici, "sayfa%03d.png" % (len(sayfalar) + 1))
+                renkli = self._tek_tarama(t, yol)
+                if os.path.exists(yol) and os.path.getsize(yol) > 0:
+                    sayfalar.append(yol)
+            if renkli:
+                for yol in sayfalar:
+                    if yol not in once:
+                        kipe_cevir(yol, self.ayarlar.oku("Mode"))
+            if not self.ayarlar.oku("ScanMorePagesDialog") or devam_sor is None:
+                break
+            if not devam_sor(len(sayfalar)):
+                break
+        self.ayarlar.yaz("DefaultScannerDevice", t.ad)
+        return sayfalar

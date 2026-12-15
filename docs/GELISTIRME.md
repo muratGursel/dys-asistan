@@ -62,7 +62,10 @@ zaman JSON'dur: başarıda nesne ya da metin, hatada Türkçe ileti metni.
 gelebilir.** Ajan hata dönerse DYS tarayıcının yazdırma penceresine düşer.
 
 DYS, tarama penceresini açarken `GetActiveScanners`'ı birkaç kez aynı anda
-çağırır; liste 2 dakika önbellekte tutulur.
+çağırır; liste 2 dakika önbellekte tutulur. Boş liste (oturum açılışında ağ
+henüz hazır değilken) yalnızca 10 saniye tutulur; DYS listede olmayan bir ad
+gönderirse liste yeniden aranır. Cihaz seçenekleri (`scanimage -A`) yalnızca
+başarıyla okunduysa saklanır.
 
 ## Tarayıcı adları
 
