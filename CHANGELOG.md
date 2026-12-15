@@ -1,6 +1,8 @@
 # Değişiklikler
 
-## Yayınlanmamış
+## 0.1.2 — 2026-12-15
+
+Tarama ve kurulumda sahadan gelen sorunlara düzeltmeler.
 
 - Tarayıcının seçenekleri bir kez okunamazsa (cihaz meşgul, zaman aşımı) bu
   durum artık saklanmaz; sonraki taramada yeniden okunur. Önceden Canon
