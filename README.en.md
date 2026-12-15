@@ -33,7 +33,8 @@ same request formats. **No change is needed on the DYS side.**
 
 Unlike the original helper, it listens on `127.0.0.1` only, accepts requests
 only from `*.saglik.gov.tr` pages, limits open/delete/upload to files in its
-scan folder and never writes the DYS session token to disk.
+scan folder, uploads scans only to `*.saglik.gov.tr` over https and never
+writes the DYS session token to disk.
 
 ## Installation (Pardus 23 / 25, Debian based systems)
 

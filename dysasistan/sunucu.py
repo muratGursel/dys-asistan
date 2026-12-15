@@ -8,6 +8,7 @@ Orijinalden farklar (güvenlik):
 - Origin başlığı varsa izin listesinde olmalıdır (varsayılan *.saglik.gov.tr);
   yanıtta '*' yerine istek yapan kaynak yazılır.
 - Dosya işlemleri (aç, sil, yükle) yalnızca tarama klasörü içindeki yollar için çalışır.
+- Yükleme ve indirme yalnızca https ile izin verilen alan adlarına yapılır (apiUrl).
 """
 
 import fnmatch
@@ -58,6 +59,13 @@ class Uygulama:
 
     def izinli_kaynaklar(self):
         return list(self.ayarlar.oku("AllowedOrigins") or []) + self.ek_kaynaklar
+
+    def _api(self, api_url):
+        try:
+            return dys.api_adresi(api_url, self.ayarlar.oku("AllowedApiHosts"))
+        except dys.AdresHatasi:
+            gunluk.warning("izin verilmeyen apiUrl: %s", api_url)
+            raise IstekHatasi(500, "DYS adresine izin verilmiyor: %s" % (api_url or ""))
 
     # Her işleyici (durum, nesne) döndürür; nesne JSON'a çevrilir.
     def IsAlive(self, g):
@@ -128,8 +136,9 @@ class Uygulama:
             raise IstekHatasi(400, "Yalnızca tarama klasöründeki dosyalar yüklenebilir.")
         if not os.path.isfile(yol):
             raise IstekHatasi(500, "Dosya bulunamadı.")
+        api = self._api(g.get("apiUrl"))
         try:
-            yanit = self._yukle(g.get("apiUrl"), g.get("token"), yol)
+            yanit = self._yukle(api, g.get("token"), yol)
         except dys.TokenHatasi as h:
             raise IstekHatasi(500, str(h))
         except urllib.error.HTTPError as h:
@@ -149,8 +158,13 @@ class Uygulama:
         return 200, yazdirma.yazicilar()
 
     def StartPrint(self, g):
+        def indir(api_url, token, kimlik):
+            return self._indir(self._api(api_url), token, kimlik)
+
         try:
-            yazdirma.yazdir(g, self.yazici_sec, indir=self._indir)
+            yazdirma.yazdir(g, self.yazici_sec, indir=indir)
+        except IstekHatasi:
+            raise
         except yazdirma.YazdirmaIptal:
             raise IstekHatasi(500, "Yazdırma iptal edildi.")
         except yazdirma.YazdirmaHatasi as h:

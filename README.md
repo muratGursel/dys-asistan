@@ -44,6 +44,8 @@ Orijinal yardımcıdan farklı olarak:
 - Yalnızca `*.saglik.gov.tr` adreslerindeki sayfaların isteklerini kabul eder;
   başka bir web sitesi tarayıcıyı ya da dosyalarınızı kullanamaz.
 - Açma, silme ve yükleme yalnızca tarama klasöründeki dosyalar için çalışır.
+- Taranan belge yalnızca `*.saglik.gov.tr` adreslerine, şifreli bağlantıyla
+  (https) yüklenir.
 - DYS oturum bilgisi (token) diske yazılmaz.
 
 ## Kurulum (Pardus 23 / 25, Debian tabanlı sistemler)

@@ -7,7 +7,7 @@ import urllib.request
 import pytest
 from PIL import Image
 
-from dysasistan import dosyalar, sunucu, yazdirma
+from dysasistan import dosyalar, dys, sunucu, yazdirma
 from dysasistan.ayarlar import Ayarlar
 from dysasistan.tarama import TaramaHatasi, Tarayici
 
@@ -144,9 +144,77 @@ def test_silme(ortam):
 def test_yukleme(ortam):
     yol = os.path.join(ortam["tarama"], "doc_2.pdf")
     open(yol, "wb").write(b"%PDF-1.4")
-    durum, gov, _ = iste(ortam["port"], "UploadPdf", {"token": "T", "apiUrl": "https://x/api/file/", "path": yol})
+    durum, gov, _ = iste(ortam["port"], "UploadPdf", {"token": "T", "apiUrl": "https://dys.saglik.gov.tr/api/file/",
+                                                       "path": yol})
     assert durum == 200 and gov == '{"id":"abc","success":true}'
-    assert ortam["yuklenen"] == {"api": "https://x/api/file/", "token": "T", "yol": yol}
+    assert ortam["yuklenen"] == {"api": "https://dys.saglik.gov.tr/api/file/", "token": "T", "yol": yol}
+
+
+@pytest.mark.parametrize("api", [
+    "http://dys.saglik.gov.tr/api/file/",              # şifresiz: token açıkta gider
+    "https://kotu.example.com/api/file/",
+    "https://dys.saglik.gov.tr.kotu.example.com/",     # sonek hilesi
+    "https://kotusaglik.gov.tr/",                      # benzer ad
+    "https://dys.saglik.gov.tr@kotu.example.com/",     # kullanıcı adı hilesi: asıl sunucu kotu.example.com
+    "https://a:b@dys.saglik.gov.tr/",
+    "https://dys.saglik.gov.tr:99999/",
+    "file:///etc/passwd",
+])
+def test_yukleme_izinsiz_adrese_gitmez(ortam, api):
+    yol = os.path.join(ortam["tarama"], "doc_3.pdf")
+    open(yol, "wb").write(b"%PDF-1.4")
+    durum, gov, _ = iste(ortam["port"], "UploadPdf", {"token": "T", "apiUrl": api, "path": yol})
+    assert durum == 500 and gov.startswith("DYS adresine izin verilmiyor")
+    assert ortam["yuklenen"] == {}                     # evrak ve token hiçbir yere gönderilmedi
+
+
+def test_api_adresi():
+    izinli = ["*.saglik.gov.tr"]
+    assert dys.api_adresi("https://DYS.Saglik.gov.tr/api/file", izinli) == "https://DYS.Saglik.gov.tr/api/file/"
+    assert dys.api_adresi("https://dys.saglik.gov.tr:8443/api/file/", izinli)
+    assert dys.api_adresi("", izinli) == dys.VARSAYILAN_API        # orijinaldeki gibi varsayılan
+    assert dys.api_adresi("https://dys.ornek.gov.tr/", izinli + ["dys.ornek.gov.tr"])   # ayarla genişletilir
+    with pytest.raises(dys.AdresHatasi):
+        dys.api_adresi("https://dys.ornek.gov.tr/", izinli)
+
+
+def test_yazdirma_indirme_adresi_denetlenir(ortam, monkeypatch):
+    indirilen = []
+
+    def sahte_indir(api, token, kimlik):
+        indirilen.append((api, kimlik))
+        return b"%PDF-1.4", "application/pdf"
+
+    ortam["uyg"]._indir = sahte_indir
+    monkeypatch.setattr(yazdirma, "_lp", lambda *a, **k: None)
+    istek = {"token": "t", "contentType": "application/pdf", "fileId": "f1", "printerName": "Y"}
+    assert iste(ortam["port"], "StartPrint", dict(istek, apiUrl="https://kotu.example.com/api/file/"))[:2] ==         (500, "DYS adresine izin verilmiyor: https://kotu.example.com/api/file/")
+    assert indirilen == []
+    assert iste(ortam["port"], "StartPrint", dict(istek, apiUrl="https://dys.saglik.gov.tr/api/file/"))[:2] ==         (200, "done")
+    assert indirilen == [("https://dys.saglik.gov.tr/api/file/", "f1")]
+
+
+def test_indirmede_dosya_kimligi_kacirilir():
+    istekler = []
+
+    class Yanit:
+        headers = {"content-type": "application/pdf"}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return b"x"
+
+    def ac(istek, **_):
+        istekler.append(istek.full_url)
+        return Yanit()
+
+    dys.indir("https://dys.saglik.gov.tr/api/file/", "t", "../../yonetim?x=1", ac=ac)
+    assert istekler == ["https://dys.saglik.gov.tr/api/file/data/..%2F..%2Fyonetim%3Fx%3D1/download"]
 
 
 def test_yukleme_dosya_yok(ortam):

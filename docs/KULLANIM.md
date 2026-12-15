@@ -28,6 +28,15 @@ Simgenin menüsü:
 
 Ayarlar `~/.config/dys-asistan/ayarlar.json` dosyasında tutulur.
 
+Taranan belge yalnızca `AllowedApiHosts` ayarındaki alan adlarına (öntanımlı
+`*.saglik.gov.tr`) ve yalnızca https ile yüklenir. DYS başka bir adresten
+çalışıyorsa ve yükleme "DYS adresine izin verilmiyor" iletisiyle başarısız
+oluyorsa bu dosyada listeye alan adını ekleyip yardımcıyı yeniden başlatın:
+
+```json
+"AllowedApiHosts": ["*.saglik.gov.tr", "dys.ornek.gov.tr"]
+```
+
 ## DYS'de tarama
 
 1. DYS'de **Tara**'ya basın. Tarayıcı listesi gelir; ağdaki cihazlar adı ve

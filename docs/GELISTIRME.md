@@ -51,7 +51,9 @@ zaman JSON'dur: başarıda nesne ya da metin, hatada Türkçe ileti metni.
 
 `UploadPdf`, `POST {apiUrl}upload/save` adresine
 `{"data": base64, "fileName", "contentType": "application/pdf"}` gönderir;
-`Authorization` başlığı token'dır.
+`Authorization` başlığı token'dır. `apiUrl` yalnızca https ve `AllowedApiHosts`
+ayarındaki alan adlarıyla (öntanımlı `*.saglik.gov.tr`) kabul edilir; aynı
+denetim `StartPrint`'in `fileId` indirmesinde de yapılır.
 
 `StartPrint` alanları: `contentType` (`barcode`, `application/pdf`,
 `application/png`), `fileData` (base64) ya da `fileId` (yoksa

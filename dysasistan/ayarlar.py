@@ -23,6 +23,9 @@ VARSAYILANLAR = {
         "https://*.saglik.gov.tr",
         "http://*.saglik.gov.tr",
     ],
+    "AllowedApiHosts": [            # evrakın yüklenip indirildiği DYS API'si (yalnızca https)
+        "*.saglik.gov.tr",
+    ],
 }
 
 
