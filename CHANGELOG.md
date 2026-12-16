@@ -1,6 +1,6 @@
 # Değişiklikler
 
-## Yayınlanmamış
+## 0.1.3 — 2026-12-16
 
 - Taranan sayfalar PDF'e tek tek yazılır; bellekte aynı anda yalnızca bir
   sayfa durur. 200 dpi renkli 100 sayfalık bir belge önceden ~1,5 GB bellek
